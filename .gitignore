@@ -3,5 +3,6 @@ __pycache__/
 .env
 ig_sessions.json
 swap_jobs.json
+ig_attempts.json
 data/
 .pytest_cache/

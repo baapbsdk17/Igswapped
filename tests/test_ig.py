@@ -149,3 +149,50 @@ async def test_change_username_ok_and_blocked():
     world(block="nope")
     with pytest.raises(ig.IGError):
         await ig.change_username(cookies, profile, "nope")
+
+
+@pytest.mark.asyncio
+async def test_account_cooldown_blocks_a_repeat_call_without_hitting_instagram(monkeypatch):
+    """The self-protection in attempts.py: calling fetch_profile twice for the same account
+    inside the cooldown window refuses the second call locally -- it should never even reach the
+    fake server. Proven by throttling account 222 so any real request would 429; the cooldown
+    must fire before that, from the first call alone."""
+    import config
+    monkeypatch.setattr(config, "ACCOUNT_ATTEMPT_COOLDOWN_MIN", 5.0)
+
+    cookies = ig.parse_cookie_string(COOK_B)
+    await ig.fetch_profile(cookies)  # first call: goes through, and is recorded
+
+    world(throttle="222:99")  # if a second real request were made, it would hang on 429s
+    with pytest.raises(ig.IGCooldown):
+        await ig.fetch_profile(cookies)
+
+
+@pytest.mark.asyncio
+async def test_account_cooldown_disabled_by_default_setting():
+    """ACCOUNT_ATTEMPT_COOLDOWN_MIN=0 (the test-suite default, and a valid real setting) means no
+    guard at all -- back-to-back calls for the same account both go through."""
+    cookies = ig.parse_cookie_string(COOK_A)
+    await ig.fetch_profile(cookies)
+    await ig.fetch_profile(cookies)  # would raise IGCooldown if the guard were mistakenly active
+
+
+@pytest.mark.asyncio
+async def test_account_cooldown_clears_once_elapsed(monkeypatch):
+    import config
+    import attempts
+    monkeypatch.setattr(config, "ACCOUNT_ATTEMPT_COOLDOWN_MIN", 5.0)
+
+    cookies = ig.parse_cookie_string(COOK_B)
+    await ig.fetch_profile(cookies)
+    with pytest.raises(ig.IGCooldown):
+        await ig.fetch_profile(cookies)
+
+    # simulate the cooldown window having already passed
+    import datetime
+    from timeutil import now_ist
+    past = (now_ist() - datetime.timedelta(minutes=10)).isoformat()
+    attempts.STORE.data["222"] = past
+    attempts.STORE.save()
+
+    await ig.fetch_profile(cookies)  # no longer refused

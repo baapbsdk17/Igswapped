@@ -39,6 +39,7 @@ os.environ.update({
     "RATE_LIMIT_RETRIES": "2",
     "RATE_LIMIT_GAP": "0.02",
     "SWAP_COOLDOWN_MIN": "0",  # most tests don't care about cooldown; a dedicated test overrides it
+    "ACCOUNT_ATTEMPT_COOLDOWN_MIN": "0",  # ditto, for the per-account fetch_profile guard
 })
 
 _server = None if os.environ.get("_FAKE_IG_STARTED") else subprocess.Popen(
@@ -74,11 +75,14 @@ def fresh_stores(tmp_path, monkeypatch):
     import config
     monkeypatch.setattr(config, "SESSIONS_FILE", str(tmp_path / "ig_sessions.json"))
     monkeypatch.setattr(config, "JOBS_FILE", str(tmp_path / "swap_jobs.json"))
+    monkeypatch.setattr(config, "ATTEMPTS_FILE", str(tmp_path / "ig_attempts.json"))
     import sessions as sessions_mod
     import jobs as jobs_mod
+    import attempts as attempts_mod
     from store import JsonStore
     sessions_mod.STORE = JsonStore(config.SESSIONS_FILE, dict)
     jobs_mod.STORE = JsonStore(config.JOBS_FILE, dict)
+    attempts_mod.STORE = JsonStore(config.ATTEMPTS_FILE, dict)
     yield
 
 

@@ -64,15 +64,23 @@ def data_path(name: str) -> str:
 
 SESSIONS_FILE = data_path("ig_sessions.json")
 JOBS_FILE = data_path("swap_jobs.json")
+ATTEMPTS_FILE = data_path("ig_attempts.json")
 
 # ── Instagram ───────────────────────────────────────────────────────────────
 IG_BASE_URL = os.getenv("IG_BASE_URL", "https://www.instagram.com").rstrip("/")  # tests point this at a fake server
 
 # Optional: route every Instagram request through one proxy, e.g. "http://user:pass@host:port"
 # or "socks5://host:port" (socks needs `pip install httpx[socks]`). Unset (default) = connect
-# directly. Only worth setting to a proxy you've actually confirmed works — see README for why
-# free public proxy lists are not a fix for Instagram rate-limiting a cloud server's IP.
+# directly. Testing found Instagram's 429s on this endpoint are tied to the account/session, not
+# the network making the call (the same account got 429'd from three different networks in a
+# row) — so this is for routing through a specific proxy for some other reason, not a 429 fix.
 PROXY_URL = os.getenv("PROXY_URL", "").strip() or None
+
+# Self-protection, not an Instagram-side guarantee: refuses to call fetch_profile again for the
+# same account (by ds_user_id) within this many minutes of the last attempt, successful or not.
+# Exists because repeating a call that just got 429'd only adds to whatever limit caused it. 0
+# disables it.
+ACCOUNT_ATTEMPT_COOLDOWN_MIN = _float("ACCOUNT_ATTEMPT_COOLDOWN_MIN", 5.0)
 IG_APP_ID = os.getenv("IG_APP_ID", "936619743392459").strip()
 REQUEST_TIMEOUT = _float("IG_TIMEOUT", 20.0)
 USERNAME_POLL_TRIES = _int("USERNAME_POLL_TRIES", 6)       # retries while waiting for a freed name to clear

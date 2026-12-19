@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 import httpx
 
+import attempts
 import config
 
 _TRANSIENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout,
@@ -54,6 +55,12 @@ class IGRateLimited(IGError):
     request came from — switching IPs/proxies did not change the outcome. Safe to try again after
     actually waiting a while and making far fewer calls in the meantime (every /sessadd, /diag and
     /swap preview counts)."""
+
+
+class IGCooldown(IGError):
+    """Refused locally, before any request to Instagram — this account was already attempted
+    inside config.ACCOUNT_ATTEMPT_COOLDOWN_MIN minutes. Not an Instagram error at all; this bot
+    stopping itself from retrying an account that may still be mid-throttle. See attempts.py."""
 
 
 def parse_cookie_string(raw: str) -> dict[str, str]:
@@ -190,6 +197,16 @@ async def fetch_profile(cookies: dict[str, str]) -> Profile:
     if not uid:
         raise IGError("That cookie string has no ds_user_id — export *all* cookies for "
                        "instagram.com, not just sessionid.")
+    if config.ACCOUNT_ATTEMPT_COOLDOWN_MIN > 0:
+        elapsed = attempts.seconds_since_last_attempt(uid)
+        limit = config.ACCOUNT_ATTEMPT_COOLDOWN_MIN * 60
+        if elapsed is not None and elapsed < limit:
+            from timeutil import fmt_seconds
+            raise IGCooldown(
+                f"This account was contacted {fmt_seconds(elapsed)} ago. Repeating the same call "
+                f"this soon only adds to whatever limit a recent 429 came from — wait "
+                f"{fmt_seconds(limit - elapsed)} more before trying again.")
+    attempts.note_attempt(uid)
     async with _client() as c:
         r = await _request(c, "GET", f"/api/v1/users/{uid}/info/", headers=_headers(cookies))
         if r.status_code in (401, 403):

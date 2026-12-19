@@ -104,7 +104,7 @@ change on their side only needs a patch there.
 Offline, against a fake Instagram server standing in for the real one: a successful swap, the
 case where the freed-up name takes a moment to become available (and the bot waits it out), the
 case where it never frees up (clean rollback, nothing left half-changed), and the case where the
-rollback itself fails (the bot says so plainly instead of claiming success) — 37 tests, all
+rollback itself fails (the bot says so plainly instead of claiming success) — 40 tests, all
 passing, in `tests/` (not shipped in the zip; kept in the repo if you clone that instead).
 
 What can't be tested from here: the actual shape of Instagram's replies today. After you deploy,
@@ -136,6 +136,13 @@ where you'll see it, and it's a one-file fix in `ig.py`.
 - `PROXY_URL` and `tools/socks_proxy.py` (below) still exist and work correctly if you ever do
   need to route through a specific proxy for some other reason — just don't expect either one to
   clear an account-level 429, since that's not what caused it here.
+- **Account cooldown (new).** Since a repeated call only adds to whatever limit a 429 came from,
+  the bot now refuses — locally, without even contacting Instagram — to re-check the same account
+  within `ACCOUNT_ATTEMPT_COOLDOWN_MIN` minutes (default 5) of the last attempt, success or
+  failure. This applies to `/sessadd`, `/diag` and `/swap` preview alike, and to `tools/swap_cli.py`
+  too, since both go through the same `ig.fetch_profile`. It's a guess, not a guarantee —
+  Instagram's own cooldown could be longer or shorter — but it stops the bot from being the thing
+  that makes an existing throttle worse. Set it to `0` to disable.
 - Change usernames sparingly even with the cooldown — Instagram can still flag an account for
   unusual activity.
 - The stored sessions file (`ig_sessions.json` in `DATA_DIR`) holds live login cookies — treat
