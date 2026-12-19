@@ -123,21 +123,19 @@ where you'll see it, and it's a one-file fix in `ig.py`.
 - **Network blips.** A dropped connection or timeout to Instagram is retried a couple of times
   automatically before the bot gives up and reports it — it won't abort/rollback a whole swap
   over one flaky request.
-- **Rate limits (HTTP 429).** Instagram throttles requests from cloud/datacenter IPs (Render
-  included) harder than from a home connection — a 429 isn't a dead session. The bot retries a
-  couple of times with backoff automatically; if it still fails, wait a few minutes before trying
-  again, and avoid firing off several `/sessadd`/`/swap` commands back-to-back (`RATE_LIMIT_RETRIES`
-  / `RATE_LIMIT_GAP` in `config.py` control the retry behaviour).
-- **Still 429ing? A proxy, if it's a real one.** Set `PROXY_URL` (e.g.
-  `http://user:pass@host:port`, or `socks5://host:port` with `httpx[socks]` installed) to route
-  every Instagram request through it instead of connecting directly — useful if you have a proxy
-  you've actually confirmed works. Free public proxy lists are not that: pulled ~1,800 proxies
-  from the usual GitHub lists and tested every one against the real Instagram endpoint, and not a
-  single one even completed a connection — most are already dead, and the rare live one is
-  already blocked by sites like Instagram for the same abuse free lists are always used for.
-  `/diag` shows whether a proxy is currently configured.
-- No PC and no paid proxy? `tools/socks_proxy.py` plus a tunnel lets a phone's own connection be
-  that proxy — see "Running your own proxy from a phone" below.
+- **Rate limits (HTTP 429).** A 429 isn't a dead session. The bot retries a couple of times with
+  backoff automatically (`RATE_LIMIT_RETRIES` / `RATE_LIMIT_GAP` in `config.py`); if it still
+  fails, stop hitting that account for a while before trying again.
+  **This was tested against the real thing, not guessed:** the first instinct is to blame the
+  host's IP (Render's, say), but the same account got the same 429 from three completely
+  different networks in testing — a cloud server, this project's own sandbox, and a phone's own
+  mobile connection. Switching IPs changed nothing. That points at the throttle being tied to the
+  *account/session* making too many calls to this endpoint recently, not to the network it came
+  from — so a proxy or a different IP is not a fix here, only time (and making fewer calls —
+  every `/sessadd`, `/diag` and `/swap` preview counts against the same limit) is.
+- `PROXY_URL` and `tools/socks_proxy.py` (below) still exist and work correctly if you ever do
+  need to route through a specific proxy for some other reason — just don't expect either one to
+  clear an account-level 429, since that's not what caused it here.
 - Change usernames sparingly even with the cooldown — Instagram can still flag an account for
   unusual activity.
 - The stored sessions file (`ig_sessions.json` in `DATA_DIR`) holds live login cookies — treat

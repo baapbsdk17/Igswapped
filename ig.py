@@ -11,12 +11,15 @@ swappable (tests point it at a fake local server) so the rest of the bot — swa
 is fully testable offline even though the real endpoints can only be proven by running /diag after
 you deploy.
 
-If Instagram keeps returning 429 on a deploy (seen on cloud hosts like Render more than on a home
-connection), config.PROXY_URL routes every request here through one proxy you supply. Don't bother
-pointing this at a free public proxy list to "fix" that automatically — live-tested against real
-Instagram with ~1800 proxies pulled from the usual free GitHub lists, 0 of them even completed a
-connection. Only a proxy you've actually confirmed works (a paid residential/mobile proxy, or your
-own box elsewhere) is worth setting here.
+A 429 here turned out NOT to be an IP problem when this was actually tested: the same account hit
+the same 429 from a cloud host, this project's own sandbox, and a phone's own mobile connection
+alike. That points at Instagram throttling the account/session for this endpoint, not the network
+it's called from — so switching IPs (a proxy, a different host, tools/swap_cli.py run from a
+phone, ...) does not fix this specific kind of 429. config.PROXY_URL and tools/socks_proxy.py
+still exist for routing through a specific proxy for other reasons, and don't bother pointing
+either at a free public proxy list expecting it to help anything — live-tested ~1800 proxies
+pulled from the usual free GitHub lists against real Instagram, 0 of them even completed a
+connection.
 """
 from __future__ import annotations
 
@@ -44,10 +47,13 @@ class IGAuthError(IGError):
 
 
 class IGRateLimited(IGError):
-    """Instagram throttled the request (HTTP 429) — not a dead session, just too many/too-fast
-    calls for however it's currently rating this IP. Cloud/datacenter IPs (Render included) get
-    throttled harder and sooner than a residential one; this is Instagram's behaviour, not
-    something the bot can fix outright. Safe to try again after a short wait."""
+    """Instagram throttled the request (HTTP 429) — not a dead session. In testing this showed up
+    identically from several completely different IPs (a cloud server, a phone's own mobile
+    connection, ...) for the same account, which points at this being keyed to the
+    account/session making too many calls to this endpoint recently, not to whichever network the
+    request came from — switching IPs/proxies did not change the outcome. Safe to try again after
+    actually waiting a while and making far fewer calls in the meantime (every /sessadd, /diag and
+    /swap preview counts)."""
 
 
 def parse_cookie_string(raw: str) -> dict[str, str]:
@@ -164,9 +170,11 @@ async def _request(c: httpx.AsyncClient, method: str, path: str, **kw) -> httpx.
                 return resp
         raise IGRateLimited(
             "Instagram is rate-limiting this request (HTTP 429) and it hasn't cleared after a few "
-            "retries. This usually isn't a dead session — Instagram throttles requests from cloud/"
-            "datacenter IPs (like a Render server) harder than from a home connection. Wait a few "
-            "minutes and try again; if it keeps happening, space out swaps/sessadds more.")
+            "retries. This isn't necessarily a dead session or a bad IP — the same account can get "
+            "this from completely different networks, which points at it being tied to the account/"
+            "session itself, not the connection. Stop hitting this account for a while (longer than "
+            "a few minutes if it's been happening a lot) and avoid repeated /sessadd, /diag or "
+            "/swap attempts in the meantime — each one is another call against the same limit.")
     raise IGError(f"Could not reach Instagram ({type(last_exc).__name__}) after "
                   f"{config.NETWORK_RETRIES + 1} tries. This is probably temporary — try again shortly.") from last_exc
 
