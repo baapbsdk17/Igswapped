@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+ig_sessions.json
+swap_jobs.json
+data/
+.pytest_cache/

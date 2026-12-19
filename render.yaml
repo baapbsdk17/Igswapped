@@ -1,0 +1,16 @@
+services:
+  - type: worker
+    name: volt-swap-bot
+    env: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -u main.py
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      - key: LOG_LEVEL
+        value: WARNING
+    disk:
+      name: swap-data
+      mountPath: /data
+      sizeGB: 1
